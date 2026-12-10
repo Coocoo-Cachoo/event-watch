@@ -1,9 +1,13 @@
-# Spot watcher
+# Spot Watch
 
-Checks one Ravensburger Play Hub event (set in `config.py`) every 5 minutes and
-posts an @everyone to Discord when a spot opens on the full event, with a link
-to register. After an alert it waits for the event to fill again before
-alerting again. It turns itself off when the event starts.
+Checks Ravensburger Play Hub events every 30 seconds and posts an @everyone to
+Discord (blue alert, "Spot Watch") the moment you can register: when
+registration opens, or when a spot opens on a full event. It alerts once per
+opening and re-arms after the event fills again. When every watched event has
+started, it turns itself off.
 
-Setup: add the Discord webhook URL as a repository secret named
-`DISCORD_WEBHOOK_URL`, then Actions → Spot watcher → Run workflow.
+Add or remove events in `config.py` (`EVENTS`). Each new event gets one quiet
+"now watching" message.
+
+Setup: Discord webhook URL as repository secret `DISCORD_WEBHOOK_URL`, then
+Actions → Spot Watch → Run workflow.

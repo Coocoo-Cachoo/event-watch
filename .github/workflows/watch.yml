@@ -1,12 +1,11 @@
-name: Spot watcher
+name: Spot Watch
 
-# Checks the event every 5 minutes (minutes 2, 7, 12... to avoid GitHub's
-# busiest times). Sends @everyone when a spot opens on the full event, then
-# waits for it to fill again before alerting again. Turns itself off when
-# the event starts.
+# One run checks every 30 seconds for about 5.5 hours. The hourly schedule
+# keeps one more run waiting in line, so the next one starts as soon as the
+# current one ends. When every watched event is over, it turns itself off.
 on:
   schedule:
-    - cron: "2-59/5 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -20,10 +19,10 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
-      - name: Check for an open spot
+      - name: Watch events
         id: watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -36,11 +35,11 @@ jobs:
       - name: Save state
         if: always()
         run: |
-          git config user.name "event-watch-bot"
-          git config user.email "event-watch-bot@users.noreply.github.com"
+          git config user.name "spot-watch-bot"
+          git config user.email "spot-watch-bot@users.noreply.github.com"
           git add data/state.json 2>/dev/null || true
-          git diff --cached --quiet || (git commit -m "Watcher state" && git pull --rebase && git push)
-      - name: Turn the watcher off
+          git diff --cached --quiet || (git commit -m "Spot Watch state" && git pull --rebase && git push)
+      - name: Turn off when every event is over
         if: steps.watch.outputs.done == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
