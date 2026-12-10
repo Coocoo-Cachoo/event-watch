@@ -1,12 +1,12 @@
-name: Registration watcher
+name: Spot watcher
 
-# One run checks every 30 seconds for about 5.5 hours. The hourly schedule
-# keeps one more run waiting in line, so the next one starts the moment the
-# current one ends. When registration opens, the watcher alerts and then
-# turns this workflow off.
+# Checks the event every 5 minutes (minutes 2, 7, 12... to avoid GitHub's
+# busiest times). Sends @everyone when a spot opens on the full event, then
+# waits for it to fill again before alerting again. Turns itself off when
+# the event starts.
 on:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "2-59/5 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -14,25 +14,22 @@ permissions:
   actions: write
 
 concurrency:
-  group: registration-watch
+  group: spot-watch
   cancel-in-progress: false
 
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Watch for registration
+      - name: Check for an open spot
         id: watch
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           set +e
-          python watch.py
+          python3 watch.py
           code=$?
           if [ $code -eq 10 ]; then echo "done=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           exit $code

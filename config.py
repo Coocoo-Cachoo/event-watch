@@ -4,7 +4,7 @@
 EVENT_ID = 1314293
 
 # Seconds between checks.
-CHECK_EVERY = 30
+CHECK_EVERY = 300  # (now set by the 5-minute schedule)
 
 # How long one GitHub run keeps checking before handing off to the next
 # (GitHub stops any run at 6 hours).
