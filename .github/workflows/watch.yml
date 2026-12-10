@@ -1,0 +1,50 @@
+name: Registration watcher
+
+# One run checks every 30 seconds for about 5.5 hours. The hourly schedule
+# keeps one more run waiting in line, so the next one starts the moment the
+# current one ends. When registration opens, the watcher alerts and then
+# turns this workflow off.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: registration-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Watch for registration
+        id: watch
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          set +e
+          python watch.py
+          code=$?
+          if [ $code -eq 10 ]; then echo "done=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          exit $code
+      - name: Save state
+        if: always()
+        run: |
+          git config user.name "event-watch-bot"
+          git config user.email "event-watch-bot@users.noreply.github.com"
+          git add data/state.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Watcher state" && git pull --rebase && git push)
+      - name: Turn the watcher off
+        if: steps.watch.outputs.done == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable watch.yml -R "${{ github.repository }}"
