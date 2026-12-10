@@ -1,4 +1,4 @@
-"""Watches one Play Hub event and sends @everyone the moment registration opens.
+"""Watches one Play Hub event and sends @everyone when a spot opens up.
 
 Run:   DISCORD_WEBHOOK_URL=... python watch.py
 Test:  DRY_RUN=1 python watch.py   (prints instead of posting)
@@ -95,15 +95,22 @@ def is_open(e):
     return life == "REGISTRATION_OPEN"
 
 
+def spots_left(e):
+    cap, reg = e.get("capacity"), e.get("registered_user_count") or 0
+    return (cap - reg) if cap else None
+
+
 def alert(e):
+    left = spots_left(e)
+    spot_word = "SPOT" if left == 1 else "SPOTS"
     discord({
-        "content": "@everyone\n# 🚨🚨 REGISTRATION IS OPEN 🚨🚨",
+        "content": f"@everyone\n# 🚨🚨 {left} {spot_word} JUST OPENED 🚨🚨",
         "allowed_mentions": {"parse": ["everyone"]},
         "embeds": [{
             "title": "🚨 SIGN UP NOW 🚨",
             "url": EVENT_URL,
             "description": f"### 👉 [Register on Play Hub]({EVENT_URL})\n\n{describe(e)}"
-                           "\n\n-# ⚡ Spots go fast. Grab yours now!",
+                           "\n\n-# ⚡ Someone dropped. Spots go fast!",
             "color": C.ALERT_COLOR,
             **({"image": {"url": C.ALERT_GIF}} if C.ALERT_GIF else {}),
         }],
@@ -115,49 +122,47 @@ def quiet(text):
 
 
 def main():
+    """One check per run (GitHub runs this every 5 minutes).
+    Alerts once when a spot opens, then re-arms after the event fills again."""
     state = load_state()
     if state.get("done"):
         print("Already finished:", state["done"])
         return DONE
+    try:
+        e = get_event()
+    except Exception as err:  # noqa: BLE001
+        state["fails"] = state.get("fails", 0) + 1
+        print(f"could not read Play Hub: {err}", file=sys.stderr)
+        if state["fails"] == 6:  # about 30 minutes
+            quiet("⚠️ The spot watcher can't reach Play Hub right now. It keeps trying.")
+        save_state(state)
+        return 0
+    state["fails"] = 0
 
-    stop_at = time.time() + C.RUN_MINUTES * 60
-    fails = 0
-    while True:
-        try:
-            e = get_event()
-            fails = 0
-        except Exception as err:  # noqa: BLE001
-            fails += 1
-            print(f"{datetime.now():%H:%M:%S} could not read Play Hub: {err}", file=sys.stderr)
-            if fails == 60:  # about 30 minutes of failures
-                quiet("⚠️ The registration watcher can't reach Play Hub right now. It keeps trying.")
-            e = None
+    start, _ = when(e)
+    if datetime.now(timezone.utc) >= start or (e.get("event_status") or "").upper() in ("CANCELLED", "CANCELED"):
+        quiet("ℹ️ The event has started or was cancelled. The spot watcher is turning off.")
+        state["done"] = f"event over {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+        save_state(state)
+        return DONE
 
-        if e:
-            if not state.get("announced_watch"):
-                quiet(f"👀 **Now watching for registration to open.** You'll get an @everyone the moment it does.\n\n"
-                      f"{describe(e)}\n🔗 [Play Hub]({EVENT_URL})")
-                state["announced_watch"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                save_state(state)
+    left = spots_left(e)
+    print(f"registration open: {is_open(e)}, spots left: {left}, armed: {state.get('armed', True)}")
+    if not state.get("announced_spots"):
+        quiet("👀 **Now watching for a spot to open.** You'll get an @everyone if someone drops.\n\n"
+              f"{describe(e)}\n🔗 [Play Hub]({EVENT_URL})")
+        state["announced_spots"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        state["armed"] = not (is_open(e) and left and left > 0)  # don't alert for spots already open now
 
-            if is_open(e):
-                alert(e)
-                state["done"] = f"registration opened, alert sent {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
-                save_state(state)
-                print("Registration is open. Alert sent.")
-                return DONE
-
-            start, _ = when(e)
-            if datetime.now(timezone.utc) >= start or (e.get("event_status") or "").upper() in ("CANCELLED", "CANCELED"):
-                quiet("ℹ️ The event has started or was cancelled before registration opened. The watcher is turning off.")
-                state["done"] = f"stopped without opening {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
-                save_state(state)
-                return DONE
-
-        if time.time() + C.CHECK_EVERY >= stop_at:
-            print("Run time used up; the next run takes over.")
-            return 0
-        time.sleep(C.CHECK_EVERY)
+    if is_open(e) and left and left > 0:
+        if state.get("armed", True):
+            alert(e)
+            state["armed"] = False
+            state["last_alert"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    elif left is not None and left <= 0:
+        state["armed"] = True  # full again: next opening gets an alert
+    save_state(state)
+    return 0
 
 
 if __name__ == "__main__":
