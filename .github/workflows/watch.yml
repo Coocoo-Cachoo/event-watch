@@ -22,6 +22,8 @@ jobs:
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: main  # newest saved memory, not the copy from when this run was queued
       - name: Watch events
         id: watch
         env:
