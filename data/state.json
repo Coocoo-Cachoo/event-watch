@@ -3,7 +3,8 @@
   "1314293": {
    "announced": "2026-12-10T21:28:02+00:00",
    "armed": true,
-   "ever_open": true
+   "ever_open": true,
+   "last_alert": "2026-12-31T04:46:38+00:00"
   }
  }
 }
